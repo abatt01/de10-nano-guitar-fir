@@ -1,0 +1,42 @@
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CSEBA6U23I7
+set_global_assignment -name TOP_LEVEL_ENTITY audio_tone
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name VERILOG_FILE audio_tone.v
+set_global_assignment -name VERILOG_FILE tone_i2s.v
+set_global_assignment -name SDC_FILE audio_tone.sdc
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
+
+set_location_assignment PIN_V11 -to clk_50
+set_location_assignment PIN_Y24 -to sw0
+set_location_assignment PIN_AH17 -to key0_n
+set_location_assignment PIN_V12 -to dac_bclk
+set_location_assignment PIN_E8 -to dac_lrclk
+set_location_assignment PIN_W12 -to dac_data
+set_location_assignment PIN_D11 -to dac_mclk
+
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk_50
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sw0
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to key0_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dac_bclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dac_lrclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dac_data
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dac_mclk
+
+set_global_assignment -name LAST_QUARTUS_VERSION "22.1std.0 Lite Edition"
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS_NO_OUTPUT_GND "AS INPUT TRI-STATED"
+set_location_assignment PIN_W24 -to sw1
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sw1
+
+set_location_assignment PIN_U9 -to adc_convst
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to adc_convst
+
+set_location_assignment PIN_V10 -to adc_sck
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to adc_sck
+
+set_location_assignment PIN_AC4 -to adc_sdi
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to adc_sdi
+
+set_location_assignment PIN_AD4 -to adc_sdo
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to adc_sdo
+set_global_assignment -name VERILOG_FILE guitar_adc.v
