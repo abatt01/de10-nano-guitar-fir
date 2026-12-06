@@ -191,48 +191,57 @@ int main(int argc, char **argv)
                                      MAP_SHARED, fd, DISPLAY_PHYS);
     close(fd);
     if (device == MAP_FAILED) { perror("mmap live display"); return 1; }
-    if (device[REG_ID] != 0x47545233u) {
-        fprintf(stderr, "The live guitar FIR FPGA image is required.\n");
+    if (device[REG_ID] != 0x47545234u) {
+        fprintf(stderr, "The live guitar effects FPGA image is required.\n");
         return 1;
     }
     int16_t dry[WINDOW], wet[WINDOW];
     unsigned screenshot = 1, displayed = 0;
     uint32_t last_capture = 0;
-    int maximum = 0;
+    int max_input = 0, max_output = 0;
     for (;;) {
         if (!read_samples(device, dry, wet)) { sleep_ms(10); continue; }
-        const int input_peak = peak(dry), filtered_peak = peak(wet);
-        const int largest_peak = input_peak > filtered_peak ? input_peak : filtered_peak;
+        const int input_peak = peak(dry), output_peak = peak(wet);
+        const int largest_peak = input_peak > output_peak ? input_peak : output_peak;
         const int scale = largest_peak < 2048 ? 2048 : largest_peak;
         const unsigned switches = device[REG_STATUS] >> 2;
-        const char *speaker = !(switches & 1) ? "MUTED" : (switches & 2) ? "FIR" : "CLEAN";
         char detail[64];
         rect(0, 0, WIDTH, HEIGHT, 0);
-        text(16, 14, 2, INK, "LIVE GUITAR / DE10-NANO");
-        text(16, 39, 1, MUTED, "ADC CH0  /  48 KHZ  /  128 TAPS");
-        text(16, 57, 2, FILTERED, "FIR PATH DELAY 1.344 MS");
-        text(16, 80, 1, MUTED, "63.5 SAMPLES FIR  /  1 SAMPLE PLAYBACK");
+        text(16, 14, 2, INK, "LIVE GUITAR EFFECTS");
+        static const char *const names[] = {"SW0 FIR", "SW1 DIST", "SW2 REVERB", "SW3 ECHO"};
+        for (unsigned n = 0; n < 4; ++n) {
+            const int enabled = (switches >> n) & 1u;
+            const int x = 16 + (int)n * 122;
+            rect(x, 43, 114, 24, PANEL);
+            text(x + 6, 51, 1, enabled ? FILTERED : MUTED, names[n]);
+            text(x + 79, 51, 1, enabled ? FILTERED : MUTED, enabled ? "ON" : "OFF");
+        }
+        text(16, 81, 1, MUTED, switches & 1 ? "FIR PATH DELAY 1.344 MS" : "FIR BYPASSED");
+        if (switches & 8)
+            text(264, 81, 1, MUTED, "ECHO REPEAT 170.7 MS");
         plot(dry, 118, scale, INPUT, "CLEAN INPUT");
-        plot(wet, 248, scale, FILTERED, "FIR OUTPUT / 6 KHZ LOW PASS");
-        snprintf(detail, sizeof(detail), "SPEAKER %s  /  PLOT SCALE %d PCM", speaker, scale);
-        text(16, 356, 1, INK, detail);
-        text(16, 372, 1, MUTED, "SW0 AUDIO  /  SW1 FIR  /  SW2 BOOST");
+        plot(wet, 248, scale, FILTERED, "SPEAKER OUTPUT");
+        snprintf(detail, sizeof(detail), "PLOT SCALE %d PCM  /  48 KHZ", scale);
+        text(16, 362, 1, MUTED, detail);
         if (!show_frame(device)) {
             fprintf(stderr, "HDMI scanout did not acknowledge the framebuffer.\n");
             return 1;
         }
         const uint32_t count = head(device);
-        if (input_peak > maximum) maximum = input_peak;
+        if (input_peak > max_input) max_input = input_peak;
+        if (output_peak > max_output) max_output = output_peak;
         if (++displayed == 20) {
-            printf("ADC sample %u, peak input %d\n", count, maximum);
+            printf("ADC sample %u, switches 0x%x, input peak %d, output peak %d\n",
+                   count, switches, max_input, max_output);
             displayed = 0;
-            maximum = 0;
+            max_input = 0;
+            max_output = 0;
         }
-        if (screenshot < (unsigned)argc && input_peak >= 768 && filtered_peak >= 512 &&
+        if (screenshot < (unsigned)argc && input_peak >= 768 &&
             (screenshot == 1 || count - last_capture >= RATE / 2)) {
             if (!ppm(argv[screenshot])) { perror("save HDMI frame"); return 1; }
-            printf("Captured %s at ADC sample %u (clean peak %d, FIR peak %d).\n",
-                   argv[screenshot], count, input_peak, filtered_peak);
+            printf("Captured %s at ADC sample %u (switches 0x%x, input peak %d, output peak %d).\n",
+                   argv[screenshot], count, switches, input_peak, output_peak);
             last_capture = count;
             ++screenshot;
         }

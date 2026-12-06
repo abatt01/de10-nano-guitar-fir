@@ -1,14 +1,14 @@
 package require -exact qsys 16.1
 set_module_property NAME guitar_display
 set_module_property VERSION 1.0
-set_module_property DISPLAY_NAME "Live guitar FIR and HDMI scanout"
+set_module_property DISPLAY_NAME "Live guitar effects and HDMI scanout"
 set_module_property GROUP "Guitar"
 set_module_property INSTANTIATE_IN_SYSTEM_MODULE true
 
 add_fileset QUARTUS_SYNTH QUARTUS_SYNTH "" ""
 set_fileset_property QUARTUS_SYNTH TOP_LEVEL guitar_display
 add_fileset_file guitar_display.v VERILOG PATH guitar_display.v TOP_LEVEL_FILE
-foreach name {guitar_adc tone_i2s stream_fir} {
+foreach name {guitar_adc tone_i2s stream_fir guitar_effects} {
     add_fileset_file $name.v VERILOG PATH $name.v
 }
 

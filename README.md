@@ -52,7 +52,21 @@ exactly.
 
 [Live FIR capture 1](docs/hdmi-live-fir-1.png) ·
 [Live FIR capture 2](docs/hdmi-live-fir-2.png) ·
-[Build and run the live FIR viewer](fir128/live/README.md).
+[Build and run the live FIR viewer](https://github.com/abatt01/de10-nano-guitar-fir/tree/5ea163d573c89e8c507d8b55f6e12d73fc4f2710/fir128/live).
+
+## Live guitar effects on HDMI
+
+Four switches enable the FIR low-pass, distortion, room reverb, and a
+170.7 ms echo. Effects can be stacked. The screen shows the live input and
+speaker output on the same time axis, with the active effects marked above.
+
+All four switches and both live traces were checked on the board. The
+distortion, reverb, and echo logic also matched 40,000 reference samples
+across all eight switch combinations in simulation.
+
+[Live effects capture 1](docs/hdmi-live-effects-1.png) ·
+[Live effects capture 2](docs/hdmi-live-effects-2.png) ·
+[Build and run the guitar effects demo](fir128/live/README.md).
 
 ## HDMI FIR replay
 

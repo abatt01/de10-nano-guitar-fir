@@ -32,7 +32,7 @@ module guitar_display (
     wire frame_start;
     wire signed [15:0] pcm;
     wire signed [19:0] wide_pcm = {{4{pcm[15]}}, pcm};
-    wire signed [19:0] amplified = audio_sw[2] ? wide_pcm <<< 4 : wide_pcm <<< 2;
+    wire signed [19:0] amplified = wide_pcm <<< 4;
     wire signed [15:0] input_pcm = amplified > 20'sd32767 ? 16'h7fff :
                                   amplified < -20'sd32768 ? 16'h8000 : amplified[15:0];
     guitar_adc adc (.clk(audio_clk), .reset(!audio_ready[1]), .frame_start(frame_start),
@@ -43,14 +43,21 @@ module guitar_display (
         .clk(audio_clk), .reset(!audio_ready[1]), .start(frame_start),
         .sample(input_pcm), .wet(filtered_pcm)
     );
+    wire signed [15:0] effects_input = audio_sw[0] ? filtered_pcm : input_pcm;
+    wire signed [15:0] output_pcm;
+    guitar_effects effects (
+        .clk(audio_clk), .reset(!audio_ready[1]), .frame_start(frame_start),
+        .distortion(audio_sw[1]), .reverb(audio_sw[2]), .echo(audio_sw[3]),
+        .sample(effects_input), .output_pcm(output_pcm)
+    );
     assign dac_mclk = audio_clk;
     tone_i2s #(.EXTERNAL_PCM(1)) serializer (
         .mclk(audio_clk), .reset(!audio_ready[1]), .frame_start(frame_start),
-        .enable_tone(audio_sw[0]), .pcm(audio_sw[1] ? filtered_pcm : input_pcm),
+        .enable_tone(1'b1), .pcm(output_pcm),
         .bclk(dac_bclk), .lrclk(dac_lrclk), .sdata(dac_data)
     );
 
-    // Capture clean and FIR PCM on the same timeline as the DAC.
+    // Capture the input and the actual speaker signal on the same timeline.
     reg [31:0] samples [0:8191];
     reg [31:0] head, head_gray;
     wire [31:0] next_head = head + 1'b1;
@@ -59,7 +66,7 @@ module guitar_display (
             head <= 0;
             head_gray <= 0;
         end else if (frame_start) begin
-            samples[head[12:0]] <= {filtered_pcm, input_pcm};
+            samples[head[12:0]] <= {output_pcm, input_pcm};
             head <= next_head;
             head_gray <= next_head ^ (next_head >> 1);
         end
@@ -144,7 +151,7 @@ module guitar_display (
     always @(posedge clk) begin
         sample_read <= avs_read && avs_address[17:13] == 5'd1;
         case (avs_address)
-            0: control_word <= 32'h47545233; // GTR3
+            0: control_word <= 32'h47545234; // GTR4
             1: control_word <= head_sync;
             2: control_word <= {26'd0, sw_sync, visible_sync};
             default: control_word <= 0;
