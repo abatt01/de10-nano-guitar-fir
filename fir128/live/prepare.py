@@ -71,4 +71,10 @@ audio_pll = (
     "altpll:pll|altpll_h031:auto_generated|generic_pll1~FRACTIONAL_PLL"
 )
 assignments.append(f'set_location_assignment FRACTIONALPLL_X0_Y15_N0 -to "{audio_pll}"')
+# Use low drive strength and slow edges on the jumper wires to the DAC.
+for pin in ("dac_bclk", "dac_lrclk", "dac_data", "dac_mclk"):
+    assignments.append(f"set_instance_assignment -name CURRENT_STRENGTH_NEW 4MA -to {pin}")
+    assignments.append(f"set_instance_assignment -name SLEW_RATE 0 -to {pin}")
+for pin in ("dac_bclk", "dac_lrclk", "dac_data"):
+    assignments.append(f"set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to {pin}")
 (build / (project + ".qsf")).write_text(qsf + "\n" + "\n".join(assignments) + "\n")

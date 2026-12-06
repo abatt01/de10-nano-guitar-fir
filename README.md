@@ -37,7 +37,22 @@ monitor and playing clean guitar through the PCM5102A during the board test.
 
 [Pick attack](docs/hdmi-live-guitar-attack.png) ·
 [Sustained note](docs/hdmi-live-guitar-note.png) ·
-[Build and run the live viewer](fir128/live/README.md).
+[Build and run the clean HDMI viewer](https://github.com/abatt01/de10-nano-guitar-fir/tree/42f7d1016985bb2534ac0f8c9c1307d5c51bc5b4/fir128/live).
+
+## Live FIR and delay on HDMI
+
+The live FIR build plots the guitar input and the FPGA’s 6 kHz low-pass output
+on the same 40 ms timeline. SW1 switches the speaker between clean and filtered
+playback. The display reports **1.344 ms** of relative FIR-path delay. That
+includes 63.5 samples of filter group delay and one sample for playback.
+
+Both speaker modes were checked on the board with HDMI active. In the same
+build, 1,792 consecutive FIR output samples matched the software reference
+exactly.
+
+[Live FIR capture 1](docs/hdmi-live-fir-1.png) ·
+[Live FIR capture 2](docs/hdmi-live-fir-2.png) ·
+[Build and run the live FIR viewer](fir128/live/README.md).
 
 ## HDMI FIR replay
 

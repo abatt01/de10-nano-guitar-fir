@@ -14,7 +14,7 @@ enum {
     RING_WORD = 0x2000, BANK0_WORD = 0x8000, BANK1_WORD = 0x18000,
     REG_ID = 0, REG_HEAD = 1, REG_STATUS = 2, REG_DISPLAY = 3,
     DISPLAY_PHYS = 0xff300000u, DISPLAY_SIZE = 0x100000,
-    INK = 0xff, MUTED = 0x96, GRID = 0x49, PANEL = 0x05, INPUT = 0x9f
+    INK = 0xff, MUTED = 0x96, GRID = 0x49, PANEL = 0x05, INPUT = 0x9f, FILTERED = 0x7d
 };
 
 static uint8_t page[HEIGHT][WIDTH];
@@ -51,7 +51,7 @@ static void rect(int x, int y, int w, int h, uint8_t color)
 
 static void text(int x, int y, int scale, uint8_t color, const char *message)
 {
-    static const uint8_t blank[7];
+    static const uint8_t blank[7], dot[7] = {0,0,0,0,0,0,4};
     static const uint8_t slash[7] = {1,2,2,4,8,8,16};
     static const uint8_t dash[7] = {0,0,0,31,0,0,0};
     for (; *message && x + 5 * scale < WIDTH; ++message, x += 6 * scale) {
@@ -59,6 +59,7 @@ static void text(int x, int y, int scale, uint8_t color, const char *message)
         const uint8_t *glyph = blank;
         if (ch >= 'A' && ch <= 'Z') glyph = letters[ch - 'A'];
         if (ch >= '0' && ch <= '9') glyph = digits[ch - '0'];
+        if (ch == '.') glyph = dot;
         if (ch == '/') glyph = slash;
         if (ch == '-') glyph = dash;
         for (int row = 0; row < 7; ++row)
@@ -68,13 +69,13 @@ static void text(int x, int y, int scale, uint8_t color, const char *message)
     }
 }
 
-static void plot(const int16_t *samples, int peak)
+static void plot(const int16_t *samples, int top, int peak, uint8_t color, const char *title)
 {
-    enum { LEFT = 34, RIGHT = 478, PLOT_HEIGHT = 212 };
-    const int top = 110;
+    enum { LEFT = 34, RIGHT = 478, PLOT_HEIGHT = 92 };
     const int bottom = top + PLOT_HEIGHT;
     const int center = (top + bottom) / 2;
     rect(16, top - 18, 480, PLOT_HEIGHT + 33, PANEL);
+    text(25, top - 14, 1, color, title);
     for (int tick = 0; tick <= 4; tick++) {
         const int x = LEFT + tick * (RIGHT - LEFT) / 4;
         rect(x, top, 1, PLOT_HEIGHT + 1, GRID);
@@ -96,7 +97,7 @@ static void plot(const int16_t *samples, int peak)
         int middle = (y0 + y1) / 2;
         if (x != LEFT && previous < y0) y0 = previous;
         if (x != LEFT && previous > y1) y1 = previous;
-        rect(x, y0, 1, y1 - y0 + 1, INPUT);
+        rect(x, y0, 1, y1 - y0 + 1, color);
         previous = middle;
     }
 }
@@ -109,13 +110,16 @@ static uint32_t head(volatile uint32_t *device)
     return count;
 }
 
-static int read_samples(volatile uint32_t *device, int16_t *samples)
+static int read_samples(volatile uint32_t *device, int16_t *dry, int16_t *wet)
 {
     const uint32_t end = head(device);
     if (end < WINDOW + 2)
         return 0;
-    for (unsigned i = 0; i < WINDOW; ++i)
-        samples[i] = (int16_t)device[RING_WORD + ((end - (WINDOW + 2) + i) & (RING - 1))];
+    for (unsigned i = 0; i < WINDOW; ++i) {
+        const uint32_t pair = device[RING_WORD + ((end - (WINDOW + 2) + i) & (RING - 1))];
+        dry[i] = (int16_t)(pair & 0xffffu);
+        wet[i] = (int16_t)(pair >> 16);
+    }
     return head(device) - end < RING - WINDOW - 2;
 }
 
@@ -187,27 +191,32 @@ int main(int argc, char **argv)
                                      MAP_SHARED, fd, DISPLAY_PHYS);
     close(fd);
     if (device == MAP_FAILED) { perror("mmap live display"); return 1; }
-    if (device[REG_ID] != 0x47545232u) {
-        fprintf(stderr, "The live guitar FPGA image is required.\n");
+    if (device[REG_ID] != 0x47545233u) {
+        fprintf(stderr, "The live guitar FIR FPGA image is required.\n");
         return 1;
     }
-    int16_t samples[WINDOW];
+    int16_t dry[WINDOW], wet[WINDOW];
     unsigned screenshot = 1, displayed = 0;
     uint32_t last_capture = 0;
     int maximum = 0;
     for (;;) {
-        if (!read_samples(device, samples)) { sleep_ms(10); continue; }
-        const int input_peak = peak(samples);
-        const int scale = input_peak < 2048 ? 2048 : input_peak;
-        char detail[70];
+        if (!read_samples(device, dry, wet)) { sleep_ms(10); continue; }
+        const int input_peak = peak(dry), filtered_peak = peak(wet);
+        const int largest_peak = input_peak > filtered_peak ? input_peak : filtered_peak;
+        const int scale = largest_peak < 2048 ? 2048 : largest_peak;
+        const unsigned switches = device[REG_STATUS] >> 2;
+        const char *speaker = !(switches & 1) ? "MUTED" : (switches & 2) ? "FIR" : "CLEAN";
+        char detail[64];
         rect(0, 0, WIDTH, HEIGHT, 0);
         text(16, 14, 2, INK, "LIVE GUITAR / DE10-NANO");
-        text(16, 39, 1, MUTED, "ADC CH0  /  48 KHZ  /  CLEAN PASSTHROUGH");
-        text(16, 70, 2, INPUT, "GUITAR WAVEFORM");
-        plot(samples, scale);
-        snprintf(detail, sizeof(detail), "PEAK %d PCM  /  PLOT SCALE %d", input_peak, scale);
-        text(16, 348, 1, MUTED, detail);
-        text(16, 369, 1, MUTED, "SW0 AUDIO  /  SW2 BOOST");
+        text(16, 39, 1, MUTED, "ADC CH0  /  48 KHZ  /  128 TAPS");
+        text(16, 57, 2, FILTERED, "FIR PATH DELAY 1.344 MS");
+        text(16, 80, 1, MUTED, "63.5 SAMPLES FIR  /  1 SAMPLE PLAYBACK");
+        plot(dry, 118, scale, INPUT, "CLEAN INPUT");
+        plot(wet, 248, scale, FILTERED, "FIR OUTPUT / 6 KHZ LOW PASS");
+        snprintf(detail, sizeof(detail), "SPEAKER %s  /  PLOT SCALE %d PCM", speaker, scale);
+        text(16, 356, 1, INK, detail);
+        text(16, 372, 1, MUTED, "SW0 AUDIO  /  SW1 FIR  /  SW2 BOOST");
         if (!show_frame(device)) {
             fprintf(stderr, "HDMI scanout did not acknowledge the framebuffer.\n");
             return 1;
@@ -219,11 +228,11 @@ int main(int argc, char **argv)
             displayed = 0;
             maximum = 0;
         }
-        if (screenshot < (unsigned)argc && input_peak >= 768 &&
+        if (screenshot < (unsigned)argc && input_peak >= 768 && filtered_peak >= 512 &&
             (screenshot == 1 || count - last_capture >= RATE / 2)) {
             if (!ppm(argv[screenshot])) { perror("save HDMI frame"); return 1; }
-            printf("Captured %s at ADC sample %u (peak %d).\n",
-                   argv[screenshot], count, input_peak);
+            printf("Captured %s at ADC sample %u (clean peak %d, FIR peak %d).\n",
+                   argv[screenshot], count, input_peak, filtered_peak);
             last_capture = count;
             ++screenshot;
         }

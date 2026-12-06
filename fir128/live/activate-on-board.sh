@@ -4,8 +4,8 @@ overlays=/sys/kernel/config/device-tree/overlays
 manager=/sys/class/fpga_manager/fpga0/state
 firmware=/proc/device-tree/soc/base-fpga-region/firmware-name
 boot=/proc/sys/kernel/random/boot_id
-old=guitar_shared_i2s
-new=live_guitar_clock
+old=live_guitar_clock
+new=live_guitar_fir_io
 
 verify_overlay() {
     test "$(ls -A "$overlays")" = "$1" &&
@@ -18,7 +18,7 @@ apply_overlay() {
 }
 
 if ! verify_overlay "$old"; then
-    printf 'Start with the verified guitar_shared_i2s FPGA image applied.\n' >&2
+    printf 'Start with the verified clean HDMI FPGA image applied.\n' >&2
     exit 1
 fi
 test "$(cat "$overlays/$old/path")" = "$old.dtbo"
@@ -51,6 +51,6 @@ else
         printf 'Could not restore the previous guitar FPGA image.\n' >&2
         exit 2
     }
-    printf 'Live guitar load failed. The speaker passthrough image was restored.\n' >&2
+    printf 'Live guitar load failed. The clean HDMI image was restored.\n' >&2
     exit 1
 fi
